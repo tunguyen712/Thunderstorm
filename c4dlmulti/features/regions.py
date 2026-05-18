@@ -6,18 +6,38 @@ import netCDF4
 import numpy as np
 from scipy.signal import convolve
 
+class LazyPatches:
+    """Reads patches from disk on demand instead of loading all into RAM."""
+    def __init__(self, fn):
+        self.fn = fn
+        self._ds = netCDF4.Dataset(fn, 'r')
+        self._var = self._ds["patches"]
+        self.shape = self._var.shape
+        self.dtype = np.dtype(self._var.dtype)
 
-def load_patches(fn, in_memory=True):
+    def __getitem__(self, idx):
+        return np.array(self._var[idx])
+
+    def __del__(self):
+        try:
+            self._ds.close()
+        except Exception:
+            pass
+
+
+def load_patches(fn, in_memory=False):
     if in_memory:
         with open(fn, 'rb') as f:
             ds_raw = f.read()
-        fn = None
+        fn_to_open = None
+        memory = ds_raw
     else:
-        ds_raw = None
+        fn_to_open = fn
+        memory = None
 
-    with netCDF4.Dataset(fn, 'r', memory=ds_raw) as ds:
-        patch_data = {       
-            "patches": np.array(ds["patches"]),
+    with netCDF4.Dataset(fn_to_open, 'r', memory=memory) as ds:
+        patch_data = {
+            # Don't load patches here — use LazyPatches instead
             "patch_coords": np.array(ds["patch_coords"]),
             "patch_times": np.array(ds["patch_times"]),
             "zero_patch_coords": np.array(ds["zero_patch_coords"]),
@@ -27,7 +47,18 @@ def load_patches(fn, in_memory=True):
         if "scale" in ds.variables:
             patch_data["scale"] = np.array(ds["scale"])
 
+    # Attach a lazy loader for the heavy patches array
+    # (only works when in_memory=False, which is the default)
+    if in_memory:
+        # Fall back to eager loading if caller explicitly requested in-memory
+        with netCDF4.Dataset(None, 'r', memory=ds_raw) as ds:
+            patch_data["patches"] = np.array(ds["patches"])
+    else:
+        patch_data["patches"] = LazyPatches(fn)
+
     return patch_data
+
+    
 
 
 def box_locations(patch_coords, patch_times, 

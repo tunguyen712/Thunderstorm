@@ -33,7 +33,7 @@ input_transforms = {
     "$R > 10\\mathrm{mm\\,h^{-1}}$": lambda x: x,
     "HRV [K]": lambda x: x*100,
     "CTH": lambda x: x*2.810+5.260,
-    "CAPE-MU [kJ$\,$kg$^{-1}$]": lambda x: x*0.2,
+    r"CAPE-MU [kJ$\,$kg$^{-1}$]": lambda x: x*0.2,
     "CIN-MU": lambda x: x*21,
     "LCL": lambda x: x*1000,
     "MCONV": lambda x: x*3.8,
@@ -70,7 +70,7 @@ input_norm = {
     "$R > 10\\mathrm{mm\\,h^{-1}}$": colors.Normalize(0, 1),
     "HRV [K]": colors.Normalize(0,100),
     "CTH": colors.Normalize(0,12),
-    "CAPE-MU [kJ$\,$kg$^{-1}$]": colors.Normalize(0,2)
+    r"CAPE-MU [kJ$\,$kg$^{-1}$]": colors.Normalize(0,2)
 }
 input_ticks = {
     "Rain rate [mm h$^{-1}$]": [0.1, 1, 10, 100],
@@ -79,7 +79,7 @@ input_ticks = {
     "$R > 10\\mathrm{mm\\,h^{-1}}$": [0, 0.5, 1],
     "HRV [K]": [0, 25, 50, 75],
     "CTH": [0, 5, 10],
-    "CAPE-MU [kJ$\,$kg$^{-1}$]": [0.5, 1, 1.5, 2],
+    r"CAPE-MU [kJ$\,$kg$^{-1}$]": [0.5, 1, 1.5, 2],
 }
 
 

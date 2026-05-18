@@ -267,6 +267,36 @@ class BatchSequence(Sequence):
     def on_epoch_end(self):
         self.batch_gen.rng.shuffle(self.batch_gen.time_coords["train"])
 
+def _build_batch_python(
+    batch, patch_data, patch_index,
+    t0_all, t1_all, i0_all, i1_all, j0_all, j1_all,
+    bi_size, bj_size, zero_value, missing_value, static=False
+):
+    IDX_ZERO    = PatchIndex.IDX_ZERO
+    IDX_MISSING = PatchIndex.IDX_MISSING
+ 
+    for k in range(len(t0_all)):
+        t0 = int(t0_all[k]); t1 = int(t1_all[k])
+        i0 = int(i0_all[k]); i1 = int(i1_all[k])
+        j0 = int(j0_all[k]); j1 = int(j1_all[k])
+ 
+        for t in range(t0, t1):
+            bt = t - t0
+            tt = t0 if static else t
+            for i in range(i0, i1):
+                bi0 = (i - i0) * bi_size
+                bi1 = bi0 + bi_size
+                for j in range(j0, j1):
+                    ind = int(patch_index[tt, i, j])
+                    bj0 = (j - j0) * bj_size
+                    bj1 = bj0 + bj_size
+                    if ind >= 0:
+                        batch[k, bt, bi0:bi1, bj0:bj1] = patch_data[ind]
+                    elif ind == IDX_ZERO:
+                        batch[k, bt, bi0:bi1, bj0:bj1] = zero_value
+                    else:  # IDX_MISSING
+                        batch[k, bt, bi0:bi1, bj0:bj1] = missing_value
+
 
 class PatchIndex:
     IDX_ZERO = -1
@@ -304,7 +334,7 @@ class PatchIndex:
         self.patch_index = np.full(
             ((t1-t0)//self.dt + 1, i1+1, j1+1),
             PatchIndex.IDX_MISSING,
-            dtype=np.int32
+            dtype=np.int16
         )
         init_patch_index(self.patch_index, patch_coords,
             patch_times, self.t0, self.dt)
@@ -333,10 +363,25 @@ class PatchIndex:
         bi_size = self.patch_data.shape[1]
         bj_size = self.patch_data.shape[2]
 
-        build_batch(batch, self.patch_data, self.patch_index, 
-            t0_all, t1_all, i0_all, i1_all, j0_all, j1_all,
-            bi_size, bj_size, self.zero_value, 
-            self.missing_value, static=self.static)
+        if isinstance(self.patch_data, np.ndarray):
+            # Fast numba path — patch_index must be int32 for numba
+            pi = self.patch_index.astype(np.int32) \
+                if self.patch_index.dtype != np.int32 else self.patch_index
+            build_batch(batch, self.patch_data, pi,
+                t0_all, t1_all, i0_all, i1_all, j0_all, j1_all,
+                bi_size, bj_size, self.zero_value,
+                self.missing_value, static=self.static)
+        else:
+            # Pure-Python path for lazy / disk-backed patch_data
+            _build_batch_python(batch, self.patch_data, self.patch_index,
+                t0_all, t1_all, i0_all, i1_all, j0_all, j1_all,
+                bi_size, bj_size, self.zero_value,
+                self.missing_value, static=self.static)
+
+#       build_batch(batch, self.patch_data, self.patch_index, 
+#           t0_all, t1_all, i0_all, i1_all, j0_all, j1_all,
+#           bi_size, bj_size, self.zero_value, 
+#           self.missing_value, static=self.static)
 
         return batch
 

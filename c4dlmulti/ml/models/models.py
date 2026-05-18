@@ -64,14 +64,20 @@ def create_inputs(
             dtype=dtype
         )
         inputs.append(ip)
+        #if dtype != np.float32:
+        #    ip = tf.cast(ip, tf.float32)
         if dtype != np.float32:
-            ip = tf.cast(ip, tf.float32)
+            ip = tf.keras.layers.Lambda(
+                lambda x: tf.cast(x, tf.float32)
+            )(ip)
         
         if timeframe == "static": # expand static variable in time dimension
-            ip_past = tf.repeat(ip, axis=1, repeats=past_timesteps)
+            _pt = past_timesteps
+            _ft = future_timesteps
+            ip_past = Lambda(lambda x, n=_pt: tf.repeat(x, axis=1, repeats=n))(ip)
             add_input("past", shape_divisor, ip_past)
             if future_timesteps != past_timesteps:
-                ip_future = tf.repeat(ip, axis=1, repeats=future_timesteps)
+                ip_future = Lambda(lambda x, n=_ft: tf.repeat(x, axis=1, repeats=n))(ip)
             else:
                 ip_future = ip_past
             add_input("future", shape_divisor, ip_future)
@@ -133,7 +139,9 @@ def rnn_model(
                 )([xt[s],initial_state])
 
             if timeframe == "past":
-                intermediate.append(ConvBlock(channels)(xt[1][:,-1,...]))
+                intermediate.append(
+                    ConvBlock(channels)(Lambda(lambda y: y[:,-1,...])(xt[1]))
+                )
             elif (timeframe == "future") and ("past" not in inputs_by_shape):
                 zeros = Lambda(lambda y: tf.zeros_like(y[:,-1:,...]))(xt[s])
                 intermediate.append(zeros)
@@ -160,7 +168,7 @@ def rnn_model(
         activation=final_activation))(xt)
 
     if last_only:
-        seq_out = seq_out[:,-1,...]
+        seq_out = Lambda(lambda y: y[:,-1,...])(seq_out)
 
     model = Model(inputs=inputs, outputs=[seq_out])
 
@@ -184,10 +192,13 @@ def persistence_model(
 
     names = [s["name"] for s in input_specs]
     pvar_indices = [names.index(var) for var in persistence_vars]
-    last_timesteps = [inputs[k][:,-1:,...] for k in pvar_indices]
+    _ft = future_timesteps
+    #last_timesteps = [inputs[k][:,-1:,...] for k in pvar_indices]
     persistence = [
-        tf.repeat(lts, axis=1, repeats=future_timesteps)
-        for lts in last_timesteps
+        #tf.repeat(lts, axis=1, repeats=future_timesteps)
+        Lambda(lambda x, n=_ft: tf.repeat(x[:,-1:,...], axis=1, repeats=n))(inputs[k])
+        #for lts in last_timesteps
+        for k in pvar_indices
     ]
 
     model = Model(inputs=inputs, outputs=persistence)
@@ -402,8 +413,18 @@ def compile_model(
     }
     loss = metric_names.get(loss, loss)
     metrics = [metric_names.get(m,m) for m in metrics]
+    #if optimizer == "adabelief":
+    #    optimizer = AdaBeliefOptimizer(**opt_kwargs)
+    # TO THIS:
     if optimizer == "adabelief":
-        optimizer = AdaBeliefOptimizer(**opt_kwargs)
+    # AdaBeliefOptimizer is incompatible with Keras 3.
+    # Using Adam as a drop-in replacement for inference only.
+        opt_kwargs.pop("weight_decay", None)  # Adam doesn't support weight_decay
+        optimizer = tf.keras.optimizers.Adam(
+            learning_rate=opt_kwargs.pop("learning_rate", 0.001),
+            **{k: v for k, v in opt_kwargs.items() 
+            if k in ("beta_1", "beta_2", "epsilon", "clipnorm", "clipvalue")}
+    )
     model.compile(loss=loss,
         optimizer=optimizer, metrics=metrics)
 
