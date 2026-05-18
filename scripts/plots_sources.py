@@ -134,11 +134,15 @@ def plot_examples(
     future_input_codes = [f"input-future-{ip}" for ip in shown_future_inputs]
 
     (X,Y) = batch_gen.batch(batch_number, dataset='test')
+    # TO THIS:
     if preprocess_rain:
+        rain_thresh = (1, 10)    
         ip = [tf.keras.Input(shape=x.shape[1:]) for x in X]
         pred = model(ip)
-        pred = tf.expand_dims(pred, axis=1)
-        pred = tf.reduce_sum(pred[...,1:], axis=-1, keepdims=True)
+        pred = tf.keras.layers.Lambda(
+            lambda x: tf.expand_dims(x, axis=1))(pred)
+        pred = tf.keras.layers.Lambda(
+            lambda x: tf.reduce_sum(x[...,1:], axis=-1, keepdims=True))(pred)
         model = tf.keras.Model(inputs=ip, outputs=pred)
 
         rr = 10**Y[0].astype(np.float32)
@@ -146,7 +150,7 @@ def plot_examples(
         sig = np.sqrt(np.log(0.33**2+1))
         mu = np.log(rr) - 0.5*sig**2
         Y[0] = norm.sf(np.log(10.0), loc=mu, scale=sig)
-
+        
     fig = plots.plot_model_examples(X, Y, future_input_codes+["obs", model],
         batch_member=batch_member, shown_inputs=shown_inputs,        
         input_names=input_names, future_input_names=future_input_names,

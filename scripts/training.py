@@ -31,7 +31,7 @@ def setup_batch_gen(
         var_name: dask.delayed(regions.load_patches)(fn)
         for (var_name, fn) in files.items()
     }
-    raw = dask.compute(raw, scheduler="processes")[0]
+    raw = dask.compute(raw, scheduler="synchronous")[0]
     if not sources:
         raw["zeros"] = {
             "patches": np.zeros(
@@ -542,7 +542,8 @@ def model_sources(sources_str, target="occurrence-8-10"):
     (model,strategy) = models.init_model(
         batch_gen,
         dropout=0.1, 
-        compile_kwargs=compile_kwargs,
+        #compile_kwargs=compile_kwargs,
+        compile=False,   # skip compilation — not needed for inference/plotting
         **kwargs
     )
 

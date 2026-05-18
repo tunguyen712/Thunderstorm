@@ -11,7 +11,7 @@ setuptools.setup(
     description="COALITION 4 deep learning multi-hazard prediction code package",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/MeteoSwiss/c4dl-multihazard/",
+    url="https://github.com/MeteoSwiss/c4dl-multi/",
     packages=setuptools.find_packages(),
     classifiers=[
         "Programming Language :: Python :: 3",
